@@ -15,6 +15,7 @@ from .config import Settings, load_settings
 from .db import Base, Database, build_engine
 from .errors import ApiError, ErrorCode, api_error_handler
 from .events import EventBus, build_event_bus
+from .limits import BodySizeLimitMiddleware
 from .schemas import HealthOut, SubmitRequest, SubmitResponseOut, SurveyViewOut
 from .service import resolve, submit_answers, survey_view
 
@@ -66,6 +67,11 @@ def create_app(
     app.state.clock = the_clock
     app.state.bus = bus
 
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        limit=resolved_settings.max_body_bytes,
+        code=ErrorCode.PAYLOAD_TOO_LARGE,
+    )
     app.add_exception_handler(ApiError, api_error_handler)
 
     def get_session(request: Request) -> Iterator[Session]:
@@ -87,11 +93,22 @@ def create_app(
     ) -> uuid.UUID:
         """Resolve the current member.
 
-        Interface stub: in production the mini-program session (WeChat login,
-        another work package) validates the session and passes the member id in
-        this header.  Until that gate lands, the header is read directly here;
-        swapping in the real dependency is the only change required.
+        Interface stub: in production the login gateway (WeChat session, another
+        work package) authenticates the caller and injects the *verified* member
+        id; this dependency is the single place that has to be replaced.
+
+        Reading identity from a request header is unauthenticated (any client can
+        claim any id), so it stays disabled unless the operator opts in with
+        MINI_SURVEY_ALLOW_HEADER_AUTH=1 for local demos.
         """
+        if not request.app.state.settings.allow_header_auth:
+            raise ApiError(
+                status.HTTP_401_UNAUTHORIZED,
+                ErrorCode.IDENTITY_REQUIRES_GATEWAY,
+                "生产必须由登录网关注入已验证身份；内置的请求头身份仅在"
+                " MINI_SURVEY_ALLOW_HEADER_AUTH=1 的本地演示中启用",
+                {"header_auth_enabled": False},
+            )
         raw = (x_mini_member_id or "").strip()
         if not raw:
             raise ApiError(

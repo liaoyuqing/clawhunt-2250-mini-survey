@@ -11,26 +11,44 @@
 ```text
 .
 ├── src/mini_survey/
-│   ├── api.py            # FastAPI 应用、两个路由、身份依赖
+│   ├── __init__.py       # 包标记与版本号
+│   ├── api.py            # FastAPI 应用、两个路由、身份依赖（网关注入点）
 │   ├── service.py        # 状态机（GET 与 POST 共用）、提交事务、统计导出
 │   ├── validation.py     # validate_answers：逐题校验，一次报全
 │   ├── events.py         # survey.submitted 事件 + 事务性 outbox 桩
+│   ├── limits.py         # 请求体上限中间件（413 PAYLOAD_TOO_LARGE）
 │   ├── models.py         # 6 张表（活动、签到、问卷、题目、答卷、事件 outbox）
 │   ├── schemas.py        # 响应模型（exclude_none 保证非 available 时不出现 questions）
 │   ├── errors.py         # 统一错误体与错误码
 │   ├── clock.py          # 可注入时钟：系统时钟 / 冻结时钟
 │   ├── config.py         # 只从环境变量读配置
 │   ├── db.py             # Engine / Session 装配
-│   └── seed.py           # 虚构演示数据集
-├── migrations/           # Alembic 迁移（0001 建表）
+│   ├── fixtures.py       # 虚构夹具常量（固定 UUID，生产不加载）
+│   └── seed.py           # 演示数据装载器，只认 --demo
+├── migrations/
+│   ├── env.py            # Alembic 运行环境，URL 来自 MINI_SURVEY_DATABASE_URL
+│   ├── script.py.mako    # 迁移模板
+│   └── versions/0001_initial_schema.py  # 0001：建 6 张表与全部索引
 ├── scripts/
 │   ├── ac_scenarios.py   # 四条验收判据的端到端复现脚本
 │   └── verify_schema.py  # 迁移结果与 ORM 模型的一致性校验
-├── tests/                # pytest：33 个用例
+├── tests/
+│   ├── conftest.py       # 应用/数据库/冻结时钟/演示数据/请求头夹具
+│   ├── test_get_survey.py   # 11 个：资格与状态机
+│   ├── test_submit.py       # 7 个：提交、时间窗、重复提交
+│   ├── test_validation.py   # 9 个：逐题校验与错误体
+│   ├── test_events.py       # 6 个：事件 payload、匿名、outbox
+│   ├── test_auth.py         # 5 个：头身份开关
+│   └── test_limits.py       # 4 个：请求体上限与文本兜底上限
 ├── docs/
 │   ├── api.md            # 接口契约、状态机、错误码
 │   └── survey-event.md   # survey.submitted 事件格式与总线对接
-└── evidence/             # 实测日志（原样输出）
+└── evidence/
+    ├── environment.log          # Python 与依赖版本
+    ├── pytest-sqlite.log        # 全量用例（SQLite）
+    ├── pytest-postgres16.log    # 全量用例（PostgreSQL 16）
+    ├── ac-scenarios.log         # 四条判据端到端输出
+    └── alembic-and-schema.log   # alembic upgrade head + verify_schema.py
 ```
 
 ## 环境依赖
@@ -60,6 +78,8 @@ export PYTHONPATH=src         # or: pip install -e .
 | `MINI_SURVEY_EVENT_SINK` | `outbox` | `outbox` / `log` / `none` |
 | `MINI_SURVEY_AUTO_CREATE_SCHEMA` | `0` | 置 1 时启动即建表（仅开发环境） |
 | `MINI_SURVEY_CLOCK` | 空 | ISO-8601 时间，冻结时钟，用于演示与回归 |
+| `MINI_SURVEY_ALLOW_HEADER_AUTH` | `0` | 置 1 才允许用 `X-Mini-Member-Id` 请求头代表身份（仅本地演示；见下节） |
+| `MINI_SURVEY_MAX_BODY_BYTES` | `65536` | 请求体字节上限，超出返回 413 `PAYLOAD_TOO_LARGE` |
 | `MINI_SURVEY_TEST_DATABASE_URL` | 空 | 设置后 pytest 跑真实 PostgreSQL，否则跑内存 SQLite |
 
 仓库里没有任何真实连接串、账号或口令；`.env` 已被 `.gitignore` 忽略。
@@ -78,12 +98,16 @@ uvicorn mini_survey.api:app --port 8000
 ## 演示数据
 
 ```bash
-python -m mini_survey.seed
+python -m mini_survey.seed --demo
 ```
 
-打印一组固定 UUID：一个活动、一张已发布问卷（4 题）、两个会员（一个已签到、一个未签到）。
-数据全部是虚构的，不含任何真实机构或个人信息。时钟锚点为 `2026-03-18T10:00:00Z`，
-问卷开放区间是 `[09:00, 11:00)`，因此锚点时刻处于可作答状态。
+不带 `--demo` 时命令直接报错退出（退出码 2），避免在任何真实库上误灌演示数据。打印一组
+固定 UUID：一个活动、一张已发布问卷（4 题）、两个会员（一个已签到、一个未签到）。时钟锚点为
+`2026-03-18T10:00:00Z`，问卷开放区间是 `[09:00, 11:00)`，因此锚点时刻处于可作答状态。
+
+这些常量集中在 `src/mini_survey/fixtures.py`，文件头写明是**虚构测试夹具**：固定 UUID 由固定
+命名空间派生，只为让 README、验收脚本输出与 `evidence/` 日志可以逐行对照，不对应任何真实主体，
+也不是凭据；生产代码不 import 该模块。
 
 ## 接口
 
@@ -113,9 +137,9 @@ export MINI_SURVEY_TEST_DATABASE_URL='postgresql+psycopg://survey_app:<password>
 python -m pytest -q                      # 同一套用例跑真实 PostgreSQL 16
 ```
 
-33 个用例：资格与状态机（11）、提交与幂等（7）、逐题校验（9）、事件与匿名（6）。
-测试通过依赖注入的 `FrozenClock` 冻结时间，不依赖真实时钟，因此「截止之后提交」这类
-判据在任何时候跑都稳定。
+42 个用例：资格与状态机（11）、提交与幂等（7）、逐题校验（9）、事件与匿名（6）、
+头身份开关（5）、请求体与文本上限（4）。测试通过依赖注入的 `FrozenClock` 冻结时间，
+不依赖真实时钟，因此「截止之后提交」这类判据在任何时候跑都稳定。
 
 ## 四条验收判据的复现
 
@@ -139,10 +163,10 @@ RESULT: 4/4 acceptance criteria passed
 
 | 判据 | 复现命令 | 期望 |
 | --- | --- | --- |
-| 1. 未签到用户 GET 返回 `not_eligible`，响应中没有 `questions` | `python -m pytest tests/test_get_survey.py -q` | 11 passed |
-| 2. `close_at` 之后提交返回 409 `CLOSED` | `python -m pytest tests/test_submit.py -q` | 7 passed |
-| 3. 重复提交返回 409 `ALREADY_SUBMITTED` | `python -m pytest tests/test_submit.py -q` | 7 passed |
-| 4. 必填题缺失返回 422，错误体逐题列出 `question_id` | `python -m pytest tests/test_validation.py -q` | 9 passed |
+| 1. 未签到用户 GET 返回 `not_eligible`，响应中没有 `questions` | `python -m pytest tests/test_get_survey.py::test_not_checked_in_member_gets_not_eligible_without_questions -q` | 1 passed |
+| 2. `close_at` 之后提交返回 409 `CLOSED` | `python -m pytest tests/test_submit.py::test_submit_after_close_returns_409_closed -q` | 1 passed |
+| 3. 重复提交返回 409 `ALREADY_SUBMITTED` | `python -m pytest tests/test_submit.py::test_duplicate_submit_returns_409_already_submitted -q` | 1 passed |
+| 4. 必填题缺失返回 422，错误体逐题列出 `question_id` | `python -m pytest tests/test_validation.py::test_missing_required_questions_returns_422_with_each_question_id -q` | 1 passed |
 
 实测日志（原样输出）在 `evidence/`：
 
@@ -156,9 +180,17 @@ RESULT: 4/4 acceptance criteria passed
 
 ## 关键实现说明
 
-**身份注入。** 本工单不做登录。`get_member_id` 依赖读取 `X-Mini-Member-Id`
-请求头（由登录工单的会话中间件解析并注入会员 UUID）；头缺失或非法返回 401。
-接入登录工单时替换这个依赖即可，路由层不动。
+**身份注入（默认关闭头身份）。** 本工单不做登录。生产上由登录网关（微信会话，另一个工单）
+完成验签，把**已验证**的会员 ID 注入到 `api.get_member_id` 这个依赖里——替换它就够了，路由层不动。
+「读一个请求头就当身份」是无认证的（任何客户端都能声称任意 ID），因此默认
+`MINI_SURVEY_ALLOW_HEADER_AUTH=0`：此时所有请求一律 401 `IDENTITY_REQUIRES_GATEWAY`，
+错误信息明确要求由登录网关注入身份；只有显式置 1（本地演示、测试、`scripts/ac_scenarios.py`）
+才接受 `X-Mini-Member-Id`，此时头缺失或非法仍是 401 `UNAUTHENTICATED`。
+
+**请求上限。** `limits.BodySizeLimitMiddleware` 在 ASGI 层先看 `Content-Length`、再按上限
+缓冲请求体，超过 `MINI_SURVEY_MAX_BODY_BYTES`（默认 64 KiB）返回 413 `PAYLOAD_TOO_LARGE`，
+分块上传也无法绕过。文本题即使没有配置 `max_length`，也按 2000 字符兜底（`TOO_LONG`），
+避免 free-text 无上限入库。
 
 **状态机只有一份。** GET 与 POST 共用 `service.resolve()`，因此不会出现「GET 说可以
 提交、POST 说不行」的不一致。判定顺序把「已提交」排在时间窗之前：交卷后即使过了
@@ -194,7 +226,7 @@ RESULT: 4/4 acceptance criteria passed
 
 | 对接点 | 现状 | 接入方式 |
 | --- | --- | --- |
-| 会员身份（登录工单） | 请求头接口桩 | 替换 `api.get_member_id` |
+| 会员身份（登录工单） | 依赖桩，头身份默认关闭 | 网关验签后替换 `api.get_member_id` 注入已验证 ID；仅本地演示可开 `MINI_SURVEY_ALLOW_HEADER_AUTH=1` |
 | 签到记录（签到工单） | 只读 `event_checkins`，演示数据由 seed 写入 | 签到流程往同一张表写 `status = checked_in` 的行 |
 | 问卷配置（管理端） | 表结构与 `seed` 演示数据 | 管理端写入 `surveys` / `survey_questions`，发布时置 `status = published` 并写 `published_at` |
 | 事件总线（平台基础设施） | 事务性 outbox 桩 | 消费者调用 `pending_events` / `mark_published` |

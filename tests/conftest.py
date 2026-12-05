@@ -21,7 +21,8 @@ from mini_survey.api import create_app
 from mini_survey.clock import FrozenClock
 from mini_survey.config import Settings
 from mini_survey.db import Base, Database, build_engine
-from mini_survey.seed import NOW_ANCHOR, seed
+from mini_survey.fixtures import NOW_ANCHOR
+from mini_survey.seed import seed
 
 # 2026-03-18 10:00:00 UTC - one fixed instant for every test (frozen clock).
 NOW = NOW_ANCHOR
@@ -72,7 +73,10 @@ def clock() -> FrozenClock:
 
 @pytest.fixture()
 def app(database, clock):
-    return create_app(Settings(database_url="sqlite://"), database=database, clock=clock)
+    # The suite drives the app through the header identity, which is an
+    # explicit opt-in (off by default in production, see test_auth.py).
+    settings = Settings(database_url="sqlite://", allow_header_auth=True)
+    return create_app(settings, database=database, clock=clock)
 
 
 @pytest.fixture()

@@ -20,6 +20,11 @@ Q_RATING = "rating"
 
 SUPPORTED_TYPES = (Q_SINGLE, Q_MULTI, Q_TEXT, Q_RATING)
 
+# Free-text answers always have a ceiling: a question without an explicit
+# max_length still falls back to this many characters, so no answer sheet can
+# push unbounded text into the table.
+DEFAULT_MAX_TEXT_LENGTH = 2000
+
 E_REQUIRED = "REQUIRED"
 E_UNKNOWN_QUESTION = "UNKNOWN_QUESTION"
 E_INVALID_TYPE = "INVALID_TYPE"
@@ -127,12 +132,17 @@ def _check_question(
                 seq=question.seq,
             )
         text = value.strip()
-        if question.max_length is not None and len(text) > question.max_length:
+        limit = (
+            question.max_length
+            if question.max_length is not None
+            else DEFAULT_MAX_TEXT_LENGTH
+        )
+        if len(text) > limit:
             return None, AnswerError(
                 question_id=str(question.id),
                 question_code=question.code,
                 code=E_TOO_LONG,
-                message=f"答案超过 {question.max_length} 字上限",
+                message=f"答案超过 {limit} 字上限",
                 seq=question.seq,
             )
         return text, None

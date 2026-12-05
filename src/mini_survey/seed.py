@@ -1,12 +1,19 @@
-"""Fictional demo dataset (no real person or company data).
+"""Demo dataset loader (explicit ``--demo`` only).
 
-Run:  python -m mini_survey.seed
+The rows are fictional fixtures (see ``mini_survey.fixtures``); production
+never imports this module and the CLI refuses to run without ``--demo``.
+
+Run:
+
+    python -m mini_survey.seed --demo
+
 It creates the schema if needed, seeds one event with two members (one checked
 in, one not) and a published survey with four questions, then prints the ids.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -15,6 +22,23 @@ from sqlalchemy.orm import Session
 
 from .config import load_settings
 from .db import Base, Database, build_engine
+from .fixtures import (
+    CREATOR_ID,
+    EVENT_ID,
+    MEMBER_CHECKED_IN,
+    MEMBER_NOT_CHECKED_IN,
+    NOW_ANCHOR,
+    NS,
+    ORG_ID,
+    Q_COMMENT,
+    Q_OVERALL,
+    Q_TOPICS,
+    Q_VALUE,
+    QUESTIONS,
+    SITE_ID,
+    SURVEY_ID,
+    valid_answers,
+)
 from .models import (
     CHECKIN_VALID,
     SURVEY_PUBLISHED,
@@ -24,78 +48,25 @@ from .models import (
     SurveyQuestion,
 )
 
-# Fixed namespace so demo ids are stable between runs.
-NS = uuid.UUID("0f0c4d9a-5b1e-4c47-9a1e-2c3b4d5e6f70")
-
-# Anchor used by tests and the acceptance script (equals the frozen clock).
-NOW_ANCHOR = datetime(2026, 3, 18, 10, 0, tzinfo=timezone.utc)
-
-ORG_ID = uuid.uuid5(NS, "org:demo-space")
-SITE_ID = uuid.uuid5(NS, "site:demo-space")
-CREATOR_ID = uuid.uuid5(NS, "member:demo-staff")
-
-EVENT_ID = uuid.uuid5(NS, "event:annual-meetup")
-SURVEY_ID = uuid.uuid5(NS, "survey:annual-meetup:v1")
-
-MEMBER_CHECKED_IN = uuid.uuid5(NS, "member:demo-a")
-MEMBER_NOT_CHECKED_IN = uuid.uuid5(NS, "member:demo-b")
-
-Q_OVERALL = uuid.uuid5(NS, "question:overall")
-Q_VALUE = uuid.uuid5(NS, "question:value")
-Q_TOPICS = uuid.uuid5(NS, "question:topics")
-Q_COMMENT = uuid.uuid5(NS, "question:comment")
-
-QUESTIONS = [
-    {
-        "id": Q_OVERALL,
-        "code": "overall",
-        "seq": 1,
-        "qtype": "rating",
-        "title": "整体满意度",
-        "required": True,
-        "min_value": 1,
-        "max_value": 5,
-    },
-    {
-        "id": Q_VALUE,
-        "code": "core_value",
-        "seq": 2,
-        "qtype": "single_choice",
-        "title": "本次活动的核心价值",
-        "required": True,
-        "options": [
-            {"value": "resources", "label": "资源对接"},
-            {"value": "insight", "label": "行业洞察"},
-            {"value": "network", "label": "同圈交流"},
-            {"value": "followup", "label": "后续合作"},
-        ],
-    },
-    {
-        "id": Q_TOPICS,
-        "code": "next_topics",
-        "seq": 3,
-        "qtype": "multi_choice",
-        "title": "希望后续增加的主题（最多三项）",
-        "required": True,
-        "options": [
-            {"value": "policy", "label": "政策解读"},
-            {"value": "capital", "label": "资本与融资"},
-            {"value": "overseas", "label": "出海合规"},
-            {"value": "talent", "label": "人才组织"},
-            {"value": "digital", "label": "数字化"},
-        ],
-        "min_selections": 1,
-        "max_selections": 3,
-    },
-    {
-        "id": Q_COMMENT,
-        "code": "comment",
-        "seq": 4,
-        "qtype": "text",
-        "title": "其他建议（选填）",
-        "required": False,
-        "max_length": 200,
-    },
+# Re-exported for callers that imported the ids from this module historically.
+__all__ = [
+    "NS",
+    "NOW_ANCHOR",
+    "ORG_ID",
+    "SITE_ID",
+    "CREATOR_ID",
+    "EVENT_ID",
+    "SURVEY_ID",
+    "MEMBER_CHECKED_IN",
+    "MEMBER_NOT_CHECKED_IN",
+    "Q_OVERALL",
+    "Q_VALUE",
+    "Q_TOPICS",
+    "Q_COMMENT",
+    "QUESTIONS",
+    "seed",
+    "valid_answers",
+    "main",
 ]
 
 
@@ -107,7 +78,7 @@ def seed(
     open_offset_minutes: int = -60,
     close_offset_minutes: int = 60,
 ) -> dict[str, object]:
-    """Insert the demo rows; idempotent because ids are fixed."""
+    """Insert the demo rows; idempotent because the fixture ids are fixed."""
     moment = now or datetime.now(timezone.utc)
 
     event = Event(
@@ -189,16 +160,22 @@ def seed(
     }
 
 
-def valid_answers() -> dict[str, object]:
-    return {
-        str(Q_OVERALL): 5,
-        str(Q_VALUE): "resources",
-        str(Q_TOPICS): ["policy", "overseas"],
-        str(Q_COMMENT): "场地动线可以再顺一些。",
-    }
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="python -m mini_survey.seed",
+        description="Load the fictional demo dataset into MINI_SURVEY_DATABASE_URL.",
+    )
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="required: load the fictional demo rows (no production data is touched)",
+    )
+    args = parser.parse_args(argv)
+    if not args.demo:
+        parser.error(
+            "refusing to seed without --demo; this importer exists only for local demos"
+        )
 
-
-def main() -> None:
     settings = load_settings()
     database = Database(build_engine(settings.database_url, echo=settings.sql_echo))
     Base.metadata.create_all(bind=database.engine)

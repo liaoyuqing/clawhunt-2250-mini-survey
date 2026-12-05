@@ -1,10 +1,12 @@
-python 3.11.9 Windows-10-10.0.26300-SP0
-fastapi 0.115.6
-sqlalchemy 2.0.36
-pydantic 2.10.4
-pytest 8.4.2
-httpx 0.27.2
-alembic 1.14.0
-psycopg 3.2.3
-uvicorn 0.34.0
-exit_code=0  
+﻿python 3.11.9
+platform Windows 10
+alembic==1.14.0
+fastapi==0.115.6
+httpx==0.27.2
+psycopg==3.2.3
+psycopg-binary==3.2.3
+pydantic==2.10.4
+pytest==8.4.2
+SQLAlchemy==2.0.36
+uvicorn==0.34.0
+exit_code=0

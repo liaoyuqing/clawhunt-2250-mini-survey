@@ -1,4 +1,4 @@
-database: sqlite
+﻿database: sqlite
 clock frozen at 2026-03-18T10:00:00+00:00
 ------------------------------------------------------------------------------
 [PASS] AC1 not_eligible without questions: status=200 state='not_eligible' keys=['event_id', 'state'] body={"state": "not_eligible", "event_id": "7cc3d7c9-634c-5d7c-ae10-b53407b38f2b"}
@@ -7,4 +7,4 @@ clock frozen at 2026-03-18T10:00:00+00:00
 [PASS] AC4 missing required answers: status=422 code='VALIDATION_ERROR' question_ids=['ad2e2ff8-48f6-52af-9fc9-6a10a6478334', 'bc0d6600-ab4c-586b-b928-7a24a025892d', '5c5bfb8f-4a30-52f8-bacf-960f1fa01159'] error_codes=['REQUIRED', 'REQUIRED', 'REQUIRED']
 ------------------------------------------------------------------------------
 RESULT: 4/4 acceptance criteria passed
-exit_code=0 
+exit_code=0

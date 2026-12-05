@@ -1,7 +1,7 @@
 # 接口约定
 
-两个接口，均属于小程序端（mini）会话，身份由统一的登录中间件注入。本工单不负责登录，
-请求头约定见「身份对接点」。
+两个接口，均属于小程序端（mini）会话，身份由统一的登录网关注入。本工单不负责登录，
+注入方式见「身份对接点」。
 
 | 方法 | 路径 | 说明 | 成功状态码 |
 | --- | --- | --- | --- |
@@ -176,7 +176,7 @@
 | `INVALID_TYPE` | 值的类型与题型不符 |
 | `INVALID_OPTION` | 选项不在题目选项内 |
 | `OUT_OF_RANGE` | 评分超出 `min_value` / `max_value` |
-| `TOO_LONG` | 文本超过 `max_length` |
+| `TOO_LONG` | 文本超过 `max_length`（未配置时按 2000 字符兜底） |
 | `TOO_FEW_SELECTIONS` / `TOO_MANY_SELECTIONS` | 多选数量越界 |
 | `UNKNOWN_QUESTION` | 传入了不属于本问卷的 `question_id` |
 
@@ -187,17 +187,31 @@
 并发两次提交时，后到的事务会撞上唯一索引，服务端捕获 `IntegrityError` 后回滚，
 转化为同一个 409 `ALREADY_SUBMITTED`，而不是 500。
 
-## 4. 身份对接点
+## 4. 请求体上限与文本上限
 
-本工单不实现微信登录。小程序端的会话由登录工单负责，这里只做接口桩：
+- 整个请求体受 `MINI_SURVEY_MAX_BODY_BYTES`（默认 65536 字节）约束：`Content-Length`
+  超限直接拒绝，分块上传按累计字节拦截，返回 413 `PAYLOAD_TOO_LARGE`，响应体带
+  `max_body_bytes` 便于客户端提示。
+- 文本题若未配置 `max_length`，服务端按 2000 字符兜底，超出返回 422 `TOO_LONG`；
+  这样 free-text 不会无上限入库。
 
-- 请求头 `X-Mini-Member-Id` 携带登录工单解析出的会员 UUID；
-- 头缺失或 UUID 非法，返回 401 `UNAUTHENTICATED`。
+```json
+{"code": "PAYLOAD_TOO_LARGE", "message": "请求体超过上限，请精简答案后重试", "max_body_bytes": 65536}
+```
 
-接入真实登录后，只需把 `src/mini_survey/api.py` 里的 `get_member_id` 依赖换成登录
-工单提供的解包函数，路由与业务逻辑不需要改动。
+## 5. 身份对接点（默认不允许头身份）
 
-## 5. 隐私
+本工单不实现微信登录。生产上由登录网关完成会话验签，把**已验证**的会员 ID 注入
+`src/mini_survey/api.py` 的 `get_member_id` 依赖；替换这个依赖即可，路由与业务逻辑不动。
+
+- 默认 `MINI_SURVEY_ALLOW_HEADER_AUTH=0`：任何请求都返回 401
+  `IDENTITY_REQUIRES_GATEWAY`，错误信息要求由登录网关注入已验证身份。
+  「读一个请求头就当身份」不构成认证，任何客户端都能声称任意 ID，因此默认关闭。
+- 只有显式置 `MINI_SURVEY_ALLOW_HEADER_AUTH=1`（本地演示、测试、`scripts/ac_scenarios.py`）
+  才接受 `X-Mini-Member-Id` 头；此时头缺失或 UUID 非法仍返回 401 `UNAUTHENTICATED`。
+- 网关侧责任：校验微信会话、确认会员属于该 `org_id`，并丢弃客户端自带的同名头。
+
+## 6. 隐私
 
 - 响应体只包含问卷内容与状态，不含手机号、邮箱、微信号、openid、unionid 等任何联系方式字段。
 - `anonymous = true` 的问卷：`survey_responses` 行内仍然记录 `member_id`（用于防重复

@@ -41,7 +41,11 @@ def fresh(database_url: str = "sqlite://"):
     Base.metadata.create_all(engine)
     database = Database(engine)
     clock = FrozenClock(NOW_ANCHOR)
-    settings = Settings(database_url=database_url, event_sink="outbox")
+    # allow_header_auth is the explicit local-demo opt-in; production
+    # resolves identity in the login gateway instead (see mini_survey.api).
+    settings = Settings(
+        database_url=database_url, event_sink="outbox", allow_header_auth=True
+    )
     app = create_app(settings, database=database, clock=clock)
     client = TestClient(app)
     with database.session() as session:
