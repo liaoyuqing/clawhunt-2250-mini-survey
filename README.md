@@ -10,6 +10,12 @@
 
 ```text
 .
+├── README.md            # 本文件：运行、结构、验收与限制
+├── requirements.txt     # 运行与测试依赖（8 个包）
+├── pyproject.toml       # pytest 与打包元数据
+├── alembic.ini          # 迁移入口，URL 由环境变量注入
+├── .env.example         # 全部配置项与默认值
+├── .gitignore           # 排除缓存、虚拟环境与本地数据库
 ├── src/mini_survey/
 │   ├── __init__.py       # 包标记与版本号
 │   ├── api.py            # FastAPI 应用、两个路由、身份依赖（网关注入点）
