@@ -1,0 +1,13 @@
+database mini_survey_mig_2250 already exists
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+alembic_upgrade_exit_code=0 
+tables: live=6 model=6
+  event_checkins: 12 columns, 5 indexes
+  events: 11 columns, 2 indexes
+  survey_event_outbox: 14 columns, 3 indexes
+  survey_questions: 20 columns, 3 indexes
+  survey_responses: 14 columns, 6 indexes
+  surveys: 16 columns, 3 indexes
+RESULT: OK (migration matches the ORM models)
+verify_schema_exit_code=0 

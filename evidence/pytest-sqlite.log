@@ -1,0 +1,45 @@
+============================= test session starts =============================
+collecting ... collected 33 items
+
+tests/test_events.py::test_event_is_written_once_with_expected_shape PASSED [  3%]
+tests/test_events.py::test_anonymous_event_has_no_member_identity PASSED [  6%]
+tests/test_events.py::test_non_anonymous_export_keeps_member_id PASSED   [  9%]
+tests/test_events.py::test_event_payload_carries_no_contact_fields PASSED [ 12%]
+tests/test_events.py::test_no_event_is_written_when_submission_fails PASSED [ 15%]
+tests/test_events.py::test_outbox_can_be_drained PASSED                  [ 18%]
+tests/test_get_survey.py::test_not_checked_in_member_gets_not_eligible_without_questions PASSED [ 21%]
+tests/test_get_survey.py::test_checked_in_member_gets_available_survey_with_questions PASSED [ 24%]
+tests/test_get_survey.py::test_before_open_returns_not_open_with_open_at PASSED [ 27%]
+tests/test_get_survey.py::test_after_close_returns_closed PASSED         [ 30%]
+tests/test_get_survey.py::test_submitted_state_after_success PASSED      [ 33%]
+tests/test_get_survey.py::test_draft_survey_is_not_visible PASSED        [ 36%]
+tests/test_get_survey.py::test_unknown_event_returns_404 PASSED          [ 39%]
+tests/test_get_survey.py::test_malformed_event_id_returns_404 PASSED     [ 42%]
+tests/test_get_survey.py::test_missing_member_identity_returns_401 PASSED [ 45%]
+tests/test_get_survey.py::test_malformed_identity_header_returns_401 PASSED [ 48%]
+tests/test_get_survey.py::test_response_never_carries_contact_fields PASSED [ 51%]
+tests/test_submit.py::test_submit_after_close_returns_409_closed PASSED  [ 54%]
+tests/test_submit.py::test_duplicate_submit_returns_409_already_submitted PASSED [ 57%]
+tests/test_submit.py::test_success_returns_201_and_persists_answers PASSED [ 60%]
+tests/test_submit.py::test_submit_before_open_returns_409_not_open PASSED [ 63%]
+tests/test_submit.py::test_submit_without_checkin_returns_409_not_eligible PASSED [ 66%]
+tests/test_submit.py::test_submission_is_immutable_no_update_route PASSED [ 69%]
+tests/test_submit.py::test_anonymous_survey_still_blocks_second_submission PASSED [ 72%]
+tests/test_validation.py::test_missing_required_questions_returns_422_with_each_question_id PASSED [ 75%]
+tests/test_validation.py::test_all_required_missing_lists_three_questions PASSED [ 78%]
+tests/test_validation.py::test_invalid_option_reports_question_id PASSED [ 81%]
+tests/test_validation.py::test_wrong_type_for_multi_choice PASSED        [ 84%]
+tests/test_validation.py::test_rating_out_of_range PASSED                [ 87%]
+tests/test_validation.py::test_text_too_long PASSED                      [ 90%]
+tests/test_validation.py::test_unknown_question_id_is_rejected PASSED    [ 93%]
+tests/test_validation.py::test_optional_question_may_be_blank PASSED     [ 96%]
+tests/test_validation.py::test_multiple_errors_are_all_reported PASSED   [100%]
+
+============================== warnings summary ===============================
+C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40
+  C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 33 passed, 1 warning in 4.13s ========================
+exit_code=0 
